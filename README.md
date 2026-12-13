@@ -60,7 +60,7 @@ The hood's own changeover relay still tells the ventilation unit that the hood i
 
 Entities:
 - **Extractor** and **Light**: switches. On = the function is on, whether the panel or the ESP switched it. Turning one off only releases the ESP's hold: it never switches off something the panel switched on.
-- **Extractor** and **Light** (diagnostic sensors, `sensor.kitchen_hood_extractor` and `sensor.kitchen_hood_light`): who has the function now, `Off`, `Panel` or `Automation`.
+- **Extractor source** and **Light source** (diagnostic sensors): who has the function now, `Off`, `Panel` or `Automation`.
 - **Panel valve** and **Panel light** (diagnostic): what the panel itself has switched on.
 
 A hold is released after 4 hours at the latest (`max_hold_ms`), in case Home Assistant never sends the off.

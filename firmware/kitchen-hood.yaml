@@ -165,11 +165,11 @@ switch:
     turn_off_action:
       - script.execute: { id: set_light_hold, hold: false }
 
-# Who has each function: Off / Panel / Automation (diagnostic; same names as the switches). Panel wins if both (can't happen by design).
+# Who has each function: Off / Panel / Automation (diagnostic). Panel wins if both (can't happen by design).
 text_sensor:
   - platform: template
     id: valve_control
-    name: "Extractor"
+    name: "Extractor source"
     entity_category: diagnostic
     update_interval: never
     lambda: |-
@@ -178,7 +178,7 @@ text_sensor:
       return {"Off"};
   - platform: template
     id: light_control
-    name: "Light"
+    name: "Light source"
     entity_category: diagnostic
     update_interval: never
     lambda: |-
