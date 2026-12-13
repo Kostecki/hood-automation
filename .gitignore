@@ -1,0 +1,27 @@
+# Private working notes, manuals, photos and logic-analyser captures
+planning/
+captures/
+
+# KiCad
+*-backups/
+*.kicad_prl
+*.lck
+fp-info-cache
+_autosave-*
+\#auto_saved_files\#
+.history/
+drc.rpt
+*_drc_violations.json
+
+# JLC order files, built with the commands in README.md
+fab/
+*-gerbers.zip
+
+# ESPHome
+firmware/.esphome/
+firmware/secrets.yaml
+
+.DS_Store
+
+# Board models for the case, regenerated with the command in case/build_case.py
+case/*.step

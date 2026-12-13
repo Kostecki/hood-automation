@@ -1,0 +1,202 @@
+# Kitchen hood (Eico Lausanne 60 W CV) - ESP32-H2 SuperMini, ESPHome over Thread.
+# Hardware, pin map and behaviour: ../README.md and the KiCad projects in ../hardware/.
+#
+# The ESP sits on a pass-through adapter at the 2x5 ribbon joint between the touch panel
+# and the control box (a plain relay box). It works *alongside* the panel:
+#   - Holding: a PhotoMOS pulls a relay line low, like the panel does (valve = lines 1+2,
+#     light = line 4). Open when unpowered, so a dead ESP leaves the hood 100 % factory.
+#   - Watching: an optocoupler on the panel side of each line (behind a series diode)
+#     shows when the panel itself switches a function on - i.e. someone touched A or B.
+#   - Takeover: any change on the panel while the ESP holds a function -> the ESP lets go
+#     and the panel is in charge. During automation the panel LEDs are dark, so turning a
+#     function off by hand takes two presses (the first hands over).
+#   - The ESP never switches off something the panel switched on.
+#
+# Written as a package (like smart-usb-relay): the dashboard device file sets
+#   name, friendly_name, api_key, thread_tlv
+# Secrets come in as substitutions, so the package needs no secrets.yaml of its own.
+substitutions:
+  max_hold_ms: "14400000" # 4 h safety net: release a hold after this long even if HA never says off
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  min_version: 2026.10.0
+  on_boot:
+    # After the restored globals are loaded: re-apply any hold, so an ESP reboot
+    # mid-cooking only blips the relays instead of stopping the hood (HA won't re-send on).
+    priority: -100
+    then:
+      - lambda: |-
+          if (id(valve_hold)) id(valve_out).turn_on();
+          if (id(light_hold)) id(light_out).turn_on();
+          id(valve_since) = millis();
+          id(light_since) = millis();
+      # Ignore the panel inputs' initial state - only real changes mean a takeover.
+      - delay: 2s
+      - globals.set: { id: inputs_settled, value: "true" }
+
+esp32:
+  variant: esp32h2
+  flash_size: 4MB # SuperMini: ESP32-H2 with 4 MB in-package flash
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+
+network:
+  enable_ipv6: true
+
+openthread:
+  device_type: FTD # mains powered, so a Thread router
+  tlv: ${thread_tlv}
+  force_dataset: true
+
+api:
+  encryption:
+    key: ${api_key}
+ota:
+  - platform: esphome
+    encryption: {} # reuses the api encryption key
+
+status_led:
+  pin: GPIO13 # onboard blue LED on the SuperMini
+
+globals:
+  - id: valve_hold # ESP is holding the valve on (lines 1+2)
+    type: bool
+    restore_value: true
+    initial_value: "false"
+  - id: light_hold # ESP is holding the light on (line 4)
+    type: bool
+    restore_value: true
+    initial_value: "false"
+  - id: valve_since # millis() when the current valve hold started (for max_hold)
+    type: uint32_t
+    initial_value: "0"
+  - id: light_since
+    type: uint32_t
+    initial_value: "0"
+  - id: inputs_settled
+    type: bool
+    initial_value: "false"
+
+# PhotoMOS drivers (330 ohm per PhotoMOS LED). GPIO10 drives both valve PhotoMOS (lines 1 and 2).
+output:
+  - { platform: gpio, id: valve_out, pin: GPIO10 }
+  - { platform: gpio, id: light_out, pin: GPIO11 }
+
+script:
+  - id: set_valve_hold
+    parameters: { hold: bool }
+    then:
+      - lambda: |-
+          if (id(valve_hold) == hold) return;
+          id(valve_hold) = hold;
+          if (hold) { id(valve_out).turn_on(); id(valve_since) = millis(); }
+          else id(valve_out).turn_off();
+          ESP_LOGI("hood", "Valve hold %s", hold ? "on" : "off");
+      - component.update: valve_control
+  - id: set_light_hold
+    parameters: { hold: bool }
+    then:
+      - lambda: |-
+          if (id(light_hold) == hold) return;
+          id(light_hold) = hold;
+          if (hold) { id(light_out).turn_on(); id(light_since) = millis(); }
+          else id(light_out).turn_off();
+          ESP_LOGI("hood", "Light hold %s", hold ? "on" : "off");
+      - component.update: light_control
+
+binary_sensor:
+  # PC817 on the panel side of line 1 / line 4: conducts (LOW) while the panel pulls the line.
+  # The series diode keeps the ESP's own pull out of these readings.
+  - platform: gpio
+    id: panel_valve
+    name: "Panel valve"
+    entity_category: diagnostic
+    pin: { number: GPIO4, mode: INPUT_PULLUP, inverted: true }
+    filters: [ delayed_on_off: 50ms ]
+    on_state:
+      - if:
+          condition:
+            lambda: return id(inputs_settled) && id(valve_hold);
+          then:
+            - logger.log: "Panel touched (B) - handing the valve to the panel"
+            - script.execute: { id: set_valve_hold, hold: false }
+      - component.update: valve_control
+  - platform: gpio
+    id: panel_light
+    name: "Panel light"
+    entity_category: diagnostic
+    pin: { number: GPIO5, mode: INPUT_PULLUP, inverted: true }
+    filters: [ delayed_on_off: 50ms ]
+    on_state:
+      - if:
+          condition:
+            lambda: return id(inputs_settled) && id(light_hold);
+          then:
+            - logger.log: "Panel touched (A) - handing the light to the panel"
+            - script.execute: { id: set_light_hold, hold: false }
+      - component.update: light_control
+
+# What HA controls. State = the function is actually on (panel OR ESP).
+# Turn on: hold, unless the panel already has it on. Turn off: release the ESP's hold only.
+switch:
+  - platform: template
+    id: extractor
+    name: "Extractor"
+    lambda: return id(panel_valve).state || id(valve_hold);
+    turn_on_action:
+      - if:
+          condition: { binary_sensor.is_off: panel_valve }
+          then: [ script.execute: { id: set_valve_hold, hold: true } ]
+    turn_off_action:
+      - script.execute: { id: set_valve_hold, hold: false }
+  - platform: template
+    id: extractor_light
+    name: "Extractor light"
+    lambda: return id(panel_light).state || id(light_hold);
+    turn_on_action:
+      - if:
+          condition: { binary_sensor.is_off: panel_light }
+          then: [ script.execute: { id: set_light_hold, hold: true } ]
+    turn_off_action:
+      - script.execute: { id: set_light_hold, hold: false }
+
+# Who has each function: Off / Panel / Automation. Panel wins if both (can't happen by design).
+text_sensor:
+  - platform: template
+    id: valve_control
+    name: "Extractor control"
+    update_interval: never
+    lambda: |-
+      if (id(panel_valve).state) return {"Panel"};
+      if (id(valve_hold)) return {"Automation"};
+      return {"Off"};
+  - platform: template
+    id: light_control
+    name: "Extractor light control"
+    update_interval: never
+    lambda: |-
+      if (id(panel_light).state) return {"Panel"};
+      if (id(light_hold)) return {"Automation"};
+      return {"Off"};
+
+# Safety net: a hold never outlives max_hold (e.g. HA was down when the hob turned off).
+interval:
+  - interval: 1min
+    then:
+      - if:
+          condition:
+            lambda: return id(valve_hold) && millis() - id(valve_since) > ${max_hold_ms}UL;
+          then:
+            - logger.log: { format: "Valve hold exceeded max_hold - releasing", level: WARN }
+            - script.execute: { id: set_valve_hold, hold: false }
+      - if:
+          condition:
+            lambda: return id(light_hold) && millis() - id(light_since) > ${max_hold_ms}UL;
+          then:
+            - logger.log: { format: "Light hold exceeded max_hold - releasing", level: WARN }
+            - script.execute: { id: set_light_hold, hold: false }

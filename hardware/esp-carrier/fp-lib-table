@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "hood_lib")(type "KiCad")(uri "${KIPRJMOD}/hood_lib.pretty")(options "")(descr "ESP32-H2 SuperMini header footprint (from smart-usb-relay)"))
+)

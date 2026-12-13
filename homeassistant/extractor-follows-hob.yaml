@@ -1,0 +1,39 @@
+# Home Assistant automation: extractor follows the Siemens hob
+# Entity IDs assume the ESPHome device "kitchen-hood" from ../firmware/kitchen-hood.yaml.
+# Hob: "Kogeplade" via Home Connect NG, reached over the local network (no cloud).
+# sensor.kokken_kogeplade_operation_state goes
+#   Inactive -> Ready (hob switched on) -> Run (a zone is heating) -> Inactive (hob switched off).
+# The triggers read the `value` attribute - the appliance's raw key, which doesn't change with
+# translations - rather than the display state.
+# Triggering on Run rather than the power switch skips sessions where the hob is only switched on
+# and off again without cooking (e.g. wiping it).
+# Fallback if Home Connect NG misbehaves: the official integration's sensor.kogeplade_operation_state,
+# plain state, to: "run" / to: "inactive".
+
+- alias: "Extractor follows hob"
+  mode: restart
+  triggers:
+    - trigger: state
+      entity_id: sensor.kokken_kogeplade_operation_state
+      attribute: value
+      to: "BSH.Common.EnumType.OperationState.Run"
+      id: "on"
+    # to-only (no from:), so a hob switched off while the connection was down still counts on recovery
+    - trigger: state
+      entity_id: sensor.kokken_kogeplade_operation_state
+      attribute: value
+      to: "BSH.Common.EnumType.OperationState.Inactive"
+      for: "00:05:00"   # after-run
+      id: "off"
+  actions:
+    - choose:
+        - conditions: [ { condition: trigger, id: "on" } ]
+          sequence:
+            - action: switch.turn_on
+              target:
+                entity_id: [ switch.kitchen_hood_extractor, switch.kitchen_hood_extractor_light ]
+        - conditions: [ { condition: trigger, id: "off" } ]
+          sequence:
+            - action: switch.turn_off
+              target:
+                entity_id: [ switch.kitchen_hood_extractor, switch.kitchen_hood_extractor_light ]
