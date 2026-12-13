@@ -59,15 +59,15 @@ The hood's own changeover relay still tells the ventilation unit that the hood i
 4. It joins the Thread network as a router and Home Assistant discovers it. Later updates: **Install → Wirelessly**.
 
 Entities:
-- **Extractor** and **Extractor light**: switches. On = the function is on, whether the panel or the ESP switched it. Turning one off only releases the ESP's hold: it never switches off something the panel switched on.
-- **Extractor control** and **Extractor light control**: who has the function now, `Off`, `Panel` or `Automation`.
+- **Extractor** and **Light**: switches. On = the function is on, whether the panel or the ESP switched it. Turning one off only releases the ESP's hold: it never switches off something the panel switched on.
+- **Extractor control** and **Light control**: who has the function now, `Off`, `Panel` or `Automation`.
 - **Panel valve** and **Panel light** (diagnostic): what the panel itself has switched on.
 
 A hold is released after 4 hours at the latest (`max_hold_ms`), in case Home Assistant never sends the off.
 
 ## Home Assistant
 
-`homeassistant/extractor-follows-hob.yaml` turns both switches on when the hob starts heating (Home Connect operation state `Run`) and off 5 minutes after it's switched off (`Inactive`). It expects the entity IDs `switch.kitchen_hood_extractor` and `switch.kitchen_hood_extractor_light`: with a Danish friendly name, rename the entities after adoption.
+`homeassistant/extractor-follows-hob.yaml` turns both switches on when the hob starts heating (Home Connect operation state `Run`) and off 5 minutes after it's switched off (`Inactive`). It expects the entity IDs `switch.kitchen_hood_extractor` and `switch.kitchen_hood_light`: with a Danish friendly name, rename the entities after adoption.
 
 ## Order files
 

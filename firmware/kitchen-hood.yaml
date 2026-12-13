@@ -155,8 +155,8 @@ switch:
     turn_off_action:
       - script.execute: { id: set_valve_hold, hold: false }
   - platform: template
-    id: extractor_light
-    name: "Extractor light"
+    id: light_switch
+    name: "Light"
     lambda: return id(panel_light).state || id(light_hold);
     turn_on_action:
       - if:
@@ -177,7 +177,7 @@ text_sensor:
       return {"Off"};
   - platform: template
     id: light_control
-    name: "Extractor light control"
+    name: "Light control"
     update_interval: never
     lambda: |-
       if (id(panel_light).state) return {"Panel"};

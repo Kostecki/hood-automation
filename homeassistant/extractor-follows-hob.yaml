@@ -31,9 +31,9 @@
           sequence:
             - action: switch.turn_on
               target:
-                entity_id: [ switch.kitchen_hood_extractor, switch.kitchen_hood_extractor_light ]
+                entity_id: [ switch.kitchen_hood_extractor, switch.kitchen_hood_light ]
         - conditions: [ { condition: trigger, id: "off" } ]
           sequence:
             - action: switch.turn_off
               target:
-                entity_id: [ switch.kitchen_hood_extractor, switch.kitchen_hood_extractor_light ]
+                entity_id: [ switch.kitchen_hood_extractor, switch.kitchen_hood_light ]
